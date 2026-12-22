@@ -172,7 +172,7 @@ Open `http://127.0.0.1:5000` in your browser.
 
 The project includes ready-to-use deployment files:
 
-- **Vercel**: `api/index.py` (WSGI entrypoint) + `vercel.json` (routes traffic to Flask and bundles `algorithms/`, `templates/`, and `static/`).
+- **Vercel**: `vercel.json` routes all traffic directly to `app.py` via `@vercel/python`, preserving original request paths (`/`, `/api/*`, `/static/*`).
   1. Push this folder to a GitHub repository.
   2. Go to Vercel → **Add New → Project** → import the repository.
   3. Keep defaults and click **Deploy**.
