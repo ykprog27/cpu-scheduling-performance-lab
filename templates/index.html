@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CPU Scheduling Simulator — Performance Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <!-- Persistent Top Navigation -->
+  <header class="topbar" role="banner">
+    <div class="topbar-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <path d="M2 21L9 11L13.5 16L18.5 7L26 21" stroke="url(#brandGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2 24H26" stroke="#263650" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="18.5" cy="7" r="2.2" fill="#F4B860"/>
+          <defs>
+            <linearGradient id="brandGrad" x1="2" y1="21" x2="26" y2="7" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#9B8CFF"/>
+              <stop offset="0.55" stop-color="#48D6E8"/>
+              <stop offset="1" stop-color="#F4B860"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">Performance Lab</span>
+        <span class="brand-subtitle">CPU Scheduling Simulator</span>
+      </div>
+    </div>
+
+    <nav class="topbar-nav" aria-label="Primary navigation">
+      <button type="button" class="nav-tab is-active" data-section="lab" aria-current="page">
+        <span class="nav-dot"></span>
+        Performance Lab
+      </button>
+      <button type="button" class="nav-tab" data-section="studio">
+        <span class="nav-dot"></span>
+        Simulation Studio
+      </button>
+      <button type="button" class="nav-tab" data-section="explorer">
+        <span class="nav-dot"></span>
+        Algorithm Explorer
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <span id="backend-status" class="status-indicator" title="Checking Python Flask backend...">
+        <span class="status-dot"></span>
+        <span class="status-label">Connecting</span>
+      </span>
+      <button type="button" id="open-help-btn" class="icon-btn" title="Formulas & Scheduling Conventions" aria-label="Open Formulas and Conventions Help">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9.5"/>
+          <path d="M9.5 9.25a2.6 2.6 0 1 1 3.7 2.35c-.75.38-1.2.92-1.2 1.7v.35"/>
+          <circle cx="12" cy="17.2" r="0.6" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- Global Loading Indicator -->
+    <div id="global-loader" class="global-loader" hidden aria-live="polite">
+      <span class="loader-spinner"></span>
+      <span id="global-loader-text">Computing on Python backend...</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 1: PERFORMANCE LAB — 3D MOUNTAIN LANDSCAPE                    -->
+    <!-- ===================================================================== -->
+    <section id="section-lab" class="app-section is-active" aria-label="Performance Lab">
+      <div class="landscape-stage">
+        <!-- Three.js Canvas Host -->
+        <div id="landscape-canvas-wrap" class="canvas-wrap" aria-label="Interactive 3D CPU Scheduling Performance Landscape">
+          <div id="landscape-labels" class="projected-labels" aria-hidden="true"></div>
+          <div id="landscape-tooltip" class="scene-tooltip" hidden role="tooltip"></div>
+        </div>
+
+        <!-- 2D Fallback when WebGL is unavailable -->
+        <div id="landscape-fallback" class="webgl-fallback" hidden>
+          <div class="fallback-header">
+            <span class="badge badge-amber">2D Fallback Mode</span>
+            <p>WebGL 3D rendering is unavailable in this browser. Showing interactive 2D performance comparison instead.</p>
+          </div>
+          <div class="fallback-chart-box">
+            <canvas id="fallback-landscape-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Empty State Overlay (shown before any comparison is executed) -->
+        <div id="landscape-empty-state" class="landscape-empty-overlay">
+          <div class="empty-content">
+            <span class="eyebrow">3D Topographic Performance Terrain</span>
+            <h1>Seven Scheduling Algorithms.<br>One Connected Landscape.</h1>
+            <p>No comparison data is loaded yet. Run a comparison on your own processes in Simulation Studio or explicitly load the demo dataset to sculpt the mountain peaks from real Python simulation results.</p>
+            <div class="empty-actions">
+              <button type="button" id="lab-load-demo-btn" class="btn btn-primary">Load Demo Dataset &amp; Compare</button>
+              <button type="button" id="lab-goto-studio-btn" class="btn btn-ghost">Enter Processes in Studio</button>
+            </div>
+            <span class="empty-footnote">All peaks stay flat until calculated by the Python Flask backend.</span>
+          </div>
+        </div>
+
+        <!-- Top-Left: Metric Selector Overlay -->
+        <div class="hud-panel hud-top-left" aria-label="Metric selection">
+          <div class="hud-metric-header">
+            <span class="hud-label">Terrain Height Metric</span>
+            <span id="lab-metric-direction" class="direction-pill is-lower">Lower is better</span>
+          </div>
+          <div id="lab-metric-tabs" class="metric-selector" role="tablist" aria-label="Performance metric">
+            <button type="button" class="metric-btn is-active" data-metric="avgWaitingTime" role="tab" aria-selected="true">Avg Waiting</button>
+            <button type="button" class="metric-btn" data-metric="avgTurnaroundTime" role="tab" aria-selected="false">Avg Turnaround</button>
+            <button type="button" class="metric-btn" data-metric="avgResponseTime" role="tab" aria-selected="false">Avg Response</button>
+            <button type="button" class="metric-btn" data-metric="cpuUtilization" role="tab" aria-selected="false">CPU Util %</button>
+            <button type="button" class="metric-btn" data-metric="throughput" role="tab" aria-selected="false">Throughput</button>
+            <button type="button" class="metric-btn" data-metric="contextSwitches" role="tab" aria-selected="false">Context Switches</button>
+          </div>
+        </div>
+
+        <!-- Top-Right: Scene Actions -->
+        <div class="hud-panel hud-top-right">
+          <button type="button" id="lab-rerun-compare-btn" class="btn btn-sm btn-secondary" title="Compare the current process table across all seven algorithms">
+            Run Comparison
+          </button>
+          <button type="button" id="lab-reset-camera-btn" class="btn btn-sm btn-ghost" title="Reset 3D camera view">
+            Reset View
+          </button>
+        </div>
+
+        <!-- Bottom-Left: Best Performer & Performance Color Scale -->
+        <div class="hud-panel hud-bottom-left">
+          <div class="best-performer">
+            <span class="hud-label">Best Performer</span>
+            <div class="best-value-row">
+              <strong id="lab-best-name">—</strong>
+              <span id="lab-best-value" class="mono muted">Run comparison</span>
+            </div>
+          </div>
+          <div class="legend-divider"></div>
+          <div class="score-legend">
+            <span class="hud-label">Normalized Peak Height (Higher = Better)</span>
+            <div class="legend-ramp">
+              <span>Low</span>
+              <div class="ramp-bar" aria-hidden="true"></div>
+              <span>High</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Rail: Compact Performance Ranking -->
+        <aside id="lab-ranking-rail" class="hud-panel hud-ranking-rail" aria-label="Algorithm ranking">
+          <div class="rail-header">
+            <span class="hud-label">Ranking</span>
+            <span id="lab-ranking-count" class="mono tiny muted">Q = 2</span>
+          </div>
+          <ol id="lab-ranking-list" class="ranking-list">
+            <li class="ranking-placeholder">Run a comparison to populate live rankings from Python.</li>
+          </ol>
+        </aside>
+
+        <!-- Click Details Floating Panel -->
+        <aside id="lab-detail-drawer" class="detail-drawer" hidden aria-label="Selected algorithm details">
+          <div class="drawer-header">
+            <div>
+              <span id="drawer-alg-type" class="type-badge">Preemptive</span>
+              <h2 id="drawer-alg-name">Algorithm</h2>
+            </div>
+            <button type="button" id="drawer-close-btn" class="icon-btn" aria-label="Close details panel">&times;</button>
+          </div>
+          <div class="drawer-score-banner">
+            <div>
+              <span class="hud-label" id="drawer-active-metric-label">Avg Waiting Time</span>
+              <div id="drawer-active-metric-value" class="drawer-big-num mono">—</div>
+            </div>
+            <div class="drawer-rank-box">
+              <span id="drawer-rank-pill" class="rank-pill">#1</span>
+              <span id="drawer-norm-score" class="tiny mono muted">Score: —</span>
+            </div>
+          </div>
+          <dl id="drawer-metrics-grid" class="drawer-metrics-grid"></dl>
+          <div id="drawer-warnings" class="inline-warnings" hidden></div>
+          <button type="button" id="drawer-open-studio-btn" class="btn btn-primary btn-block">
+            Open Detailed Simulation in Studio
+          </button>
+        </aside>
+
+        <div class="camera-hint" aria-hidden="true">Drag to rotate · Scroll to zoom · Hover or click any peak</div>
+      </div>
+
+      <!-- Below the Fold: Comparison Table & Chart.js Visuals -->
+      <div class="lab-analytics-band">
+        <div class="band-header">
+          <div>
+            <span class="eyebrow">Exact Backend Comparison</span>
+            <h2>All Seven Algorithms Side-by-Side</h2>
+          </div>
+          <div id="lab-workload-summary" class="mono muted small">No active comparison yet.</div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="comparison-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Type</th>
+                <th class="num">Avg WT ↓</th>
+                <th class="num">Avg TAT ↓</th>
+                <th class="num">Avg RT ↓</th>
+                <th class="num">CPU Util ↑</th>
+                <th class="num">Throughput ↑</th>
+                <th class="num">Context Switches ↓</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="comparison-tbody">
+              <tr>
+                <td colspan="9" class="table-empty">Run a comparison to inspect exact metrics returned by Python.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-panel">
+            <div class="chart-head">
+              <h3>Average Waiting Time</h3>
+              <span class="tiny muted">Lower is better</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="chart-avg-wt"></canvas>
+            </div>
+          </div>
+          <div class="chart-panel">
+            <div class="chart-head">
+              <h3>Average Turnaround Time</h3>
+              <span class="tiny muted">Lower is better</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="chart-avg-tat"></canvas>
+            </div>
+          </div>
+          <div class="chart-panel">
+            <div class="chart-head">
+              <h3>Context Switches</h3>
+              <span class="tiny muted">Lower is better</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="chart-context-switches"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 2: SIMULATION STUDIO                                          -->
+    <!-- ===================================================================== -->
+    <section id="section-studio" class="app-section" aria-label="Simulation Studio" hidden>
+      <div class="studio-layout">
+        <!-- Left Panel: Input Configuration -->
+        <aside class="studio-sidebar" aria-label="Simulation input controls">
+          <div class="sidebar-block">
+            <div class="block-head">
+              <h2>Process Input</h2>
+              <select id="preset-select" class="select-sm" aria-label="Load preset workload">
+                <option value="">Load preset…</option>
+                <option value="balanced">Balanced Mixed Workload</option>
+                <option value="convoyA">Convoy Effect — Case A (Avg WT 17)</option>
+                <option value="convoyB">Convoy Effect — Case B (Avg WT 3)</option>
+                <option value="preemption">SRTF Preemption Example</option>
+                <option value="starvation">Starvation &amp; Aging Scenario</option>
+                <option value="idleGaps">IDLE Gaps &amp; Late Arrivals</option>
+              </select>
+            </div>
+
+            <div class="process-table-wrap">
+              <table class="input-table" aria-label="Editable process list">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Arrival</th>
+                    <th>Burst</th>
+                    <th>Priority</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="process-input-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="input-actions-row">
+              <button type="button" id="add-process-btn" class="btn btn-sm btn-secondary">+ Add Process</button>
+              <button type="button" id="clear-processes-btn" class="btn btn-sm btn-ghost">Clear All</button>
+            </div>
+            <p class="field-hint">Lower priority number = higher priority. Ties break by earlier arrival, then input order.</p>
+          </div>
+
+          <div class="sidebar-block">
+            <div class="block-head">
+              <h2>Algorithm</h2>
+              <span id="studio-alg-type-badge" class="type-badge">Non-preemptive</span>
+            </div>
+
+            <select id="studio-algorithm-select" class="select-full" aria-label="Select scheduling algorithm"></select>
+            <p id="studio-alg-summary" class="field-hint"></p>
+
+            <!-- Time Quantum (Round Robin & Priority + RR) -->
+            <div id="quantum-control-group" class="conditional-control" hidden>
+              <label for="studio-quantum-input">Time Quantum (integer &gt; 0)</label>
+              <div class="inline-number-field">
+                <input type="number" id="studio-quantum-input" min="1" step="1" value="2">
+                <span class="unit-label">units</span>
+              </div>
+              <p id="quantum-live-hint" class="field-hint"></p>
+            </div>
+
+            <!-- Optional Aging (Preemptive Priority) -->
+            <div id="aging-control-group" class="conditional-control" hidden>
+              <label class="toggle-row" for="studio-aging-toggle">
+                <span>Enable Aging (Starvation Mitigation)</span>
+                <input type="checkbox" id="studio-aging-toggle">
+              </label>
+              <div id="aging-params" class="aging-params-grid" hidden>
+                <div>
+                  <label for="studio-aging-interval">Interval</label>
+                  <input type="number" id="studio-aging-interval" min="1" step="1" value="3">
+                </div>
+                <div>
+                  <label for="studio-aging-step">Step</label>
+                  <input type="number" id="studio-aging-step" min="1" step="1" value="1">
+                </div>
+                <div>
+                  <label for="studio-aging-min">Min Prio</label>
+                  <input type="number" id="studio-aging-min" step="1" value="0">
+                </div>
+              </div>
+              <p class="field-hint">Decreases effective priority after continuous waiting. Original priority stays intact.</p>
+            </div>
+          </div>
+
+          <div id="studio-validation-error" class="validation-error" hidden role="alert"></div>
+
+          <div class="studio-run-stack">
+            <button type="button" id="run-simulation-btn" class="btn btn-primary btn-block">Run Simulation</button>
+            <button type="button" id="compare-all-btn" class="btn btn-secondary btn-block">Compare All 7 in Lab</button>
+          </div>
+        </aside>
+
+        <!-- Right Panel: Interactive Output & Labs -->
+        <div class="studio-workspace">
+          <div class="studio-subnav" role="tablist" aria-label="Simulation Studio views">
+            <button type="button" class="subnav-tab is-active" data-subtab="simulator" role="tab" aria-selected="true">Simulator &amp; Playback</button>
+            <button type="button" class="subnav-tab" data-subtab="convoy" role="tab" aria-selected="false">Convoy Effect Demo</button>
+            <button type="button" class="subnav-tab" data-subtab="aging" role="tab" aria-selected="false">Starvation &amp; Aging Lab</button>
+            <button type="button" class="subnav-tab" data-subtab="tests" role="tab" aria-selected="false">Verification Tests</button>
+          </div>
+
+          <!-- SUBTAB 1: SIMULATOR -->
+          <div id="subtab-simulator" class="studio-subtab-panel is-active">
+            <div id="sim-warnings" class="inline-warnings" hidden></div>
+
+            <!-- Empty prompt before first run -->
+            <div id="sim-empty-banner" class="sim-empty-banner">
+              <p>Configure processes on the left and click <strong>Run Simulation</strong> to execute the Python scheduler and step through the full trace locally.</p>
+            </div>
+
+            <!-- Live Simulator Contents -->
+            <div id="sim-results-container" hidden>
+              <!-- Gantt Chart & Playback Controls -->
+              <section class="workspace-band">
+                <div class="band-head-inline">
+                  <div>
+                    <h3 id="sim-result-title">Gantt Chart Timeline</h3>
+                    <span id="sim-result-meta" class="small muted mono"></span>
+                  </div>
+                  <div class="gantt-status-pills">
+                    <span class="mini-stat">Time <strong id="playback-current-time" class="mono">0</strong></span>
+                    <span class="mini-stat">Switches <strong id="playback-switches" class="mono">0</strong></span>
+                  </div>
+                </div>
+
+                <div id="gantt-viewport" class="gantt-viewport" aria-label="Animated Gantt Chart">
+                  <div id="gantt-track" class="gantt-track"></div>
+                  <div id="gantt-axis" class="gantt-axis"></div>
+                  <div id="gantt-tooltip" class="scene-tooltip" hidden role="tooltip"></div>
+                </div>
+
+                <div class="playback-bar" aria-label="Simulation playback controls">
+                  <div class="playback-buttons">
+                    <button type="button" id="pb-reset" class="icon-btn" title="Reset to first step" aria-label="Reset">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                    </button>
+                    <button type="button" id="pb-prev" class="icon-btn" title="Previous step" aria-label="Previous step">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16z"/><path d="M5 19V5"/></svg>
+                    </button>
+                    <button type="button" id="pb-play" class="btn btn-sm btn-primary" aria-label="Play or pause simulation">Play</button>
+                    <button type="button" id="pb-next" class="icon-btn" title="Next step" aria-label="Next step">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4z"/><path d="M19 5v14"/></svg>
+                    </button>
+                    <button type="button" id="pb-end" class="icon-btn" title="Jump to final step" aria-label="Jump to final step">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l8-6-8-6v12z"/><path d="M13 18l8-6-8-6v12z"/></svg>
+                    </button>
+                  </div>
+
+                  <div class="playback-scrubber">
+                    <input type="range" id="pb-slider" min="0" max="0" value="0" aria-label="Playback step slider">
+                    <span id="pb-step-counter" class="mono tiny muted">Step 0 / 0</span>
+                  </div>
+
+                  <label class="speed-control">
+                    <span class="tiny muted">Speed</span>
+                    <select id="pb-speed" class="select-xs" aria-label="Playback speed">
+                      <option value="0.25">0.25x</option>
+                      <option value="0.5">0.5x</option>
+                      <option value="1" selected>1x</option>
+                      <option value="2">2x</option>
+                      <option value="4">4x</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <!-- Step Explanation Panel -->
+              <section class="workspace-band explanation-band" aria-live="polite">
+                <div class="explanation-head">
+                  <span id="step-event-badge" class="event-badge">DISPATCH</span>
+                  <span class="mono small muted">t = <strong id="step-time-val">0</strong></span>
+                  <span class="small muted">Running: <strong id="step-running-val" class="mono">None</strong></span>
+                  <span class="small muted">Queue: <strong id="step-queue-val" class="mono">[]</strong></span>
+                </div>
+                <p id="step-explanation-text" class="explanation-text"></p>
+              </section>
+
+              <!-- Live CPU & Ready Queue -->
+              <section class="workspace-band">
+                <div class="live-cpu-grid">
+                  <div class="lane-box lane-cpu">
+                    <span class="hud-label">CPU Core</span>
+                    <div id="live-cpu-slot" class="cpu-slot is-idle">IDLE</div>
+                  </div>
+                  <div class="lane-box">
+                    <span class="hud-label">Ready Queue</span>
+                    <div id="live-ready-lane" class="process-chip-lane"></div>
+                  </div>
+                  <div class="lane-box">
+                    <span class="hud-label">Not Arrived</span>
+                    <div id="live-future-lane" class="process-chip-lane"></div>
+                  </div>
+                  <div class="lane-box">
+                    <span class="hud-label">Completed</span>
+                    <div id="live-done-lane" class="process-chip-lane"></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Scheduling Criteria Summary Strip -->
+              <section class="workspace-band">
+                <div class="criteria-strip" id="criteria-strip">
+                  <div class="criterion-item" data-tip="(Total Busy Time / Total Elapsed Time) × 100">
+                    <span class="hud-label">CPU Utilization</span>
+                    <strong id="crit-util" class="mono">—</strong>
+                  </div>
+                  <div class="criterion-item" data-tip="Completed Processes / Total Elapsed Time">
+                    <span class="hud-label">Throughput</span>
+                    <strong id="crit-throughput" class="mono">—</strong>
+                  </div>
+                  <div class="criterion-item" data-tip="Sum of Turnaround Times / Number of Processes (TAT = CT - AT)">
+                    <span class="hud-label">Avg Turnaround</span>
+                    <strong id="crit-tat" class="mono">—</strong>
+                  </div>
+                  <div class="criterion-item" data-tip="Sum of Waiting Times / Number of Processes (WT = TAT - BT)">
+                    <span class="hud-label">Avg Waiting</span>
+                    <strong id="crit-wt" class="mono">—</strong>
+                  </div>
+                  <div class="criterion-item" data-tip="Sum of Response Times / Number of Processes (RT = First Start - AT)">
+                    <span class="hud-label">Avg Response</span>
+                    <strong id="crit-rt" class="mono">—</strong>
+                  </div>
+                  <div class="criterion-item" data-tip="Transitions from one real process to another real process">
+                    <span class="hud-label">Context Switches</span>
+                    <strong id="crit-cs" class="mono">—</strong>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Per-Process Results Table -->
+              <section class="workspace-band">
+                <div class="band-head-inline">
+                  <h3>Process Results Table</h3>
+                  <span id="sim-elapsed-summary" class="tiny mono muted"></span>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Process</th>
+                        <th class="num">Arrival</th>
+                        <th class="num">Burst</th>
+                        <th class="num">Priority</th>
+                        <th class="num">First Start</th>
+                        <th class="num">CT</th>
+                        <th class="num">TAT</th>
+                        <th class="num">WT</th>
+                        <th class="num">RT</th>
+                      </tr>
+                    </thead>
+                    <tbody id="sim-results-tbody"></tbody>
+                    <tfoot id="sim-results-tfoot"></tfoot>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- SUBTAB 2: CONVOY EFFECT DEMO -->
+          <div id="subtab-convoy" class="studio-subtab-panel" hidden>
+            <div class="workspace-band">
+              <div class="band-head-inline">
+                <div>
+                  <h3>FCFS Convoy Effect Demonstration</h3>
+                  <p class="small muted">Exact Operating Systems lecture comparison executed live through the Python FCFS implementation.</p>
+                </div>
+                <button type="button" id="run-convoy-btn" class="btn btn-primary btn-sm">Run Both Lecture Cases</button>
+              </div>
+              <div id="convoy-output" class="convoy-grid">
+                <div class="sim-empty-banner">Click <strong>Run Both Lecture Cases</strong> to execute Case A (P1=24, P2=3, P3=3) and Case B (P2=3, P3=3, P1=24) in Python.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUBTAB 3: STARVATION & AGING LAB -->
+          <div id="subtab-aging" class="studio-subtab-panel" hidden>
+            <div class="workspace-band">
+              <div class="band-head-inline">
+                <div>
+                  <h3>Starvation &amp; Aging Demonstration</h3>
+                  <p class="small muted">Low-priority P1 (priority 4) arrives at t=0 while high-priority processes (P2–P7, priority 1) keep arriving every 4 units.</p>
+                </div>
+                <div class="aging-lab-controls">
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="aging-lab-toggle" checked>
+                    <span>Aging ON</span>
+                  </label>
+                  <label class="inline-interval">
+                    <span class="tiny muted">Interval</span>
+                    <input type="number" id="aging-lab-interval" min="1" max="15" step="1" value="3">
+                  </label>
+                  <button type="button" id="run-aging-lab-btn" class="btn btn-primary btn-sm">Run Comparison</button>
+                </div>
+              </div>
+              <div id="aging-lab-output" class="aging-lab-output">
+                <div class="sim-empty-banner">Click <strong>Run Comparison</strong> to see P1's waiting time and priority boosts with Aging OFF vs Aging ON in Python.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUBTAB 4: BUILT-IN VERIFICATION TESTS -->
+          <div id="subtab-tests" class="studio-subtab-panel" hidden>
+            <div class="workspace-band">
+              <div class="band-head-inline">
+                <div>
+                  <h3>Built-in Verification &amp; Edge-Case Suite</h3>
+                  <p class="small muted">Runs verified lecture benchmarks, edge cases, and server-side validation guards directly on Python.</p>
+                </div>
+                <div class="test-header-actions">
+                  <span id="test-summary-badge" class="mono small muted">Not run yet</span>
+                  <button type="button" id="run-all-tests-btn" class="btn btn-primary btn-sm">Run All Tests</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="tests-table">
+                  <thead>
+                    <tr>
+                      <th>Test Case</th>
+                      <th>Algorithm</th>
+                      <th>Expected</th>
+                      <th>Actual</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tests-tbody">
+                    <tr><td colspan="6" class="table-empty">Loading test definitions from Python backend...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 3: ALGORITHM EXPLORER — 3D CONSTELLATION SPACE                -->
+    <!-- ===================================================================== -->
+    <section id="section-explorer" class="app-section" aria-label="Algorithm Explorer" hidden>
+      <div class="explorer-stage">
+        <div id="explorer-canvas-wrap" class="canvas-wrap" aria-label="Interactive 3D CPU Scheduling Algorithm Constellation">
+          <div id="explorer-labels" class="projected-labels" aria-hidden="true"></div>
+          <div id="explorer-tooltip" class="scene-tooltip" hidden role="tooltip"></div>
+        </div>
+
+        <div id="explorer-fallback" class="webgl-fallback" hidden>
+          <div class="fallback-header">
+            <span class="badge badge-amber">2D Constellation Fallback</span>
+            <p>Select any algorithm node below to inspect how it works.</p>
+          </div>
+          <div id="explorer-svg-fallback" class="explorer-svg-host"></div>
+        </div>
+
+        <div class="hud-panel hud-top-left explorer-intro">
+          <span class="eyebrow">Conceptual Space</span>
+          <h2>Algorithm Explorer</h2>
+          <p class="small muted">Seven scheduling algorithms connected by preemption, fairness, and priority lineage.</p>
+          <button type="button" id="explorer-reset-btn" class="btn btn-sm btn-ghost">Reset Camera</button>
+        </div>
+
+        <!-- Inspector Panel on Node Selection -->
+        <aside id="explorer-inspector" class="explorer-inspector" hidden aria-label="Algorithm educational details">
+          <div class="drawer-header">
+            <div>
+              <span id="exp-type-badge" class="type-badge">Preemptive</span>
+              <h2 id="exp-name">Algorithm Name</h2>
+            </div>
+            <button type="button" id="exp-close-btn" class="icon-btn" aria-label="Close inspector">&times;</button>
+          </div>
+          <p id="exp-summary" class="small"></p>
+
+          <div class="exp-section">
+            <h4>Selection Rule</h4>
+            <p id="exp-selection"></p>
+          </div>
+          <div class="exp-section">
+            <h4>Arrival Handling</h4>
+            <p id="exp-arrival"></p>
+          </div>
+          <div class="exp-section">
+            <h4>Preemption</h4>
+            <p id="exp-preemption"></p>
+          </div>
+          <div class="exp-section">
+            <h4>Tie-Breaking</h4>
+            <p id="exp-tie"></p>
+          </div>
+
+          <div class="exp-two-col">
+            <div class="exp-section">
+              <h4 class="text-teal">Advantages</h4>
+              <ul id="exp-pros"></ul>
+            </div>
+            <div class="exp-section">
+              <h4 class="text-coral">Disadvantages</h4>
+              <ul id="exp-cons"></ul>
+            </div>
+          </div>
+
+          <div class="exp-section">
+            <h4 class="text-amber">Starvation Behavior</h4>
+            <p id="exp-starvation"></p>
+          </div>
+
+          <button type="button" id="exp-try-btn" class="btn btn-primary btn-block">Try This Algorithm in Studio</button>
+        </aside>
+
+        <div class="camera-hint" aria-hidden="true">Drag to orbit · Scroll to zoom · Click a node to inspect</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Conventions & Formulas Modal -->
+  <div id="help-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <h2 id="help-modal-title">Formulas &amp; Global Scheduling Conventions</h2>
+        <button type="button" id="close-help-btn" class="icon-btn" aria-label="Close help modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="exp-section">
+          <h4>Core Formulas</h4>
+          <ul class="formula-list mono">
+            <li>TAT = Completion Time (CT) − Arrival Time (AT)</li>
+            <li>WT  = Turnaround Time (TAT) − Burst Time (BT)</li>
+            <li>RT  = First Start Time − Arrival Time (AT)</li>
+            <li>CPU Utilization = (Total Busy Time / Total Elapsed Time) × 100</li>
+            <li>Throughput = Completed Processes / Total Elapsed Time</li>
+          </ul>
+        </div>
+        <div class="exp-section">
+          <h4>Tie-Breaking &amp; Preemption Rules</h4>
+          <ul>
+            <li>Smaller priority number means <strong>higher priority</strong>.</li>
+            <li>Ties resolve by earlier <strong>Arrival Time</strong>, then original <strong>input order</strong>.</li>
+            <li>SRTF does <strong>not</strong> preempt on equal remaining time.</li>
+            <li>Preemptive Priority does <strong>not</strong> preempt on equal priority.</li>
+            <li>Round Robin enqueues arrivals occurring exactly on quantum expiration <strong>before</strong> re-enqueueing the expired process.</li>
+            <li>Priority + RR grants an interrupted process a <strong>fresh full quantum</strong> when later rescheduled.</li>
+          </ul>
+        </div>
+        <div class="exp-section">
+          <h4>Context Switch Convention</h4>
+          <p>The initial dispatch is <strong>not</strong> counted. A context switch is counted whenever execution moves from one real process to a different real process (including across an IDLE gap). Entering or leaving IDLE is not itself a process switch.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <!-- External Libraries (no build step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+
+  <!-- Application Modules -->
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/performance-landscape.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/algorithm-explorer.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/simulation.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
